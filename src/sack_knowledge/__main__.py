@@ -30,6 +30,7 @@ def main():
         command.add_argument("--profile")
     commands.add_parser("embed")
     commands.add_parser("refresh")
+    commands.add_parser("calendar-permissions", help="Apply the Calendar allow-list offline")
     backup_command = commands.add_parser("backup")
     backup_mode = backup_command.add_mutually_exclusive_group()
     backup_mode.add_argument("--init", action="store_const", const="init", dest="mode")
@@ -71,6 +72,10 @@ def main():
             from .refresh import refresh
 
             result = refresh(config)
+        elif command == "calendar-permissions":
+            from .calendar import apply_calendar_permissions
+
+            result = apply_calendar_permissions(config)
         elif command == "backup":
             from .backup import backup
 

@@ -47,3 +47,9 @@ repository = "/path/to/mounted/filesystem/<repository-directory>"
 search = 2000
 get = 6000
 count = 2000
+
+# Opt in to individual calendars for manual, local-only sync.
+# Apply edits offline with: python -m sack_knowledge calendar-permissions
+# An empty or omitted list revokes local access while retaining stored events.
+# [calendar.accounts]
+# "<account-alias>" = ["<calendar-id>"]
