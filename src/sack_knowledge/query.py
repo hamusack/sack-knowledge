@@ -32,10 +32,13 @@ def timestamp(value):
 
 
 VISIBLE = visible_record()
+NON_ARTICLE_RECORD = "r.source <> 'article'"
 
 
-def filters(start, end, person, project, source, *, external=False, scoped_name="NULL"):
+def filters(start, end, person, project, source, *, external=False, scoped_name="NULL", include_articles=True):
     clauses = [visible_record(external=external)]
+    if not include_articles:
+        clauses.append(NON_ARTICLE_RECORD)
     params = []
     if start is not None:
         clauses.append("r.created_at >= ?")
@@ -180,7 +183,7 @@ def bounded(rows, cap, *, total=None, position=None, metadata=None):
     return result
 
 
-def lexical_rows(db, where, params, query, *, word=False, external=False):
+def lexical_rows(db, where, params, query, *, word=False, external=False, include_articles=True):
     joins = ""
     match = ""
     score = "0.0"
@@ -198,9 +201,17 @@ def lexical_rows(db, where, params, query, *, word=False, external=False):
     elif len(query) >= 3 and "\x00" not in query:
         joins = "JOIN words ON words.rowid=c.id"
         score = "words.rank"
-        cte = "WITH words AS MATERIALIZED (SELECT rowid, rank FROM chunk_fts WHERE chunk_fts MATCH ?) "
+        candidates = "SELECT rowid, rank FROM chunk_fts WHERE chunk_fts MATCH ?"
         match = " AND contains_text(r.body, ?)"
-        params = ['"' + query.replace('"', '""') + '"', *params, query]
+        phrase = '"' + query.replace('"', '""') + '"'
+        matches = [phrase]
+        if not external and include_articles and db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='article_fts'"
+        ).fetchone():
+            candidates += " UNION ALL SELECT rowid, 0.0 FROM article_fts WHERE article_fts MATCH ?"
+            matches.append(phrase)
+        cte = f"WITH words AS MATERIALIZED ({candidates}) "
+        params = [*matches, *params, query]
     else:
         cte = "WITH "
         if query:
@@ -260,7 +271,7 @@ class Query:
 
     @query_tool
     def search(self, db, query="", start=None, end=None, person=None, project=None, source=None,
-               target=None, position=0, mode=None, *, _ranked=None):
+               target=None, position=0, mode=None, *, _ranked=None, _include_articles=True):
         if target is None:
             target = "summary" if mode is None else "body"
         if target not in ("summary", "body") or not 0 <= position < 2**63:
@@ -270,7 +281,8 @@ class Query:
         ):
             raise ValueError("Invalid search mode")
         scoped_name = scoped_sender_name(db) if self.external else "NULL"
-        where, params = filters(start, end, person, project, source, external=self.external, scoped_name=scoped_name)
+        where, params = filters(start, end, person, project, source, external=self.external,
+                                scoped_name=scoped_name, include_articles=_include_articles)
         metadata = self.metadata(db)
         sender = f"{scoped_name} AS person" if self.external else SENDER
         if target == "body":
@@ -287,7 +299,8 @@ class Query:
                     if unembedded:
                         metadata["unembedded"] = unembedded
             if mode != "vector":
-                lexical = lexical_rows(db, where, params, query, word=mode == "word", external=self.external)
+                lexical = lexical_rows(db, where, params, query, word=mode == "word",
+                                       external=self.external, include_articles=_include_articles)
                 ranked = fuse(lexical, ranked) if mode == "hybrid" else lexical
             total = len(ranked)
             ordered = list(ranked.items())[position:position + 10]

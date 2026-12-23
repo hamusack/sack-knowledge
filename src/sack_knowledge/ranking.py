@@ -1,4 +1,4 @@
-from .embedding import unit_vectors
+from .embedding import NON_ARTICLE_CHUNK, unit_vectors
 from .visibility import visible_chunk
 
 
@@ -8,12 +8,14 @@ RRF_CONSTANT = 60
 def vector_rows(db, resolve_key, where, params, *, external=False):
     allowed = visible_chunk(external=external)
     if not params:
-        candidates = f"SELECT c.id, c.first_record_id AS record FROM chunks c WHERE {allowed}"
+        candidates = f"""
+            SELECT c.id, c.first_record_id AS record FROM chunks c WHERE {allowed} AND {NON_ARTICLE_CHUNK}
+        """
     else:
         candidates = f"""
             SELECT c.id, min(r.id) AS record FROM chunks c
             JOIN chunk_records cr ON cr.chunk_id=c.id JOIN records r ON r.id=cr.record_id
-            WHERE {where} {"AND " + allowed if external else ""} GROUP BY c.id
+            WHERE {where} AND {NON_ARTICLE_CHUNK} {"AND " + allowed if external else ""} GROUP BY c.id
         """
     if external and not db.execute(f"SELECT 1 FROM ({candidates}) LIMIT 1", params).fetchone():
         return [], 0, None

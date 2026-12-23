@@ -38,6 +38,15 @@ def main():
     sync_command = commands.add_parser("sync")
     sync_command.add_argument("source", choices=("discord",))
     sync_command.add_argument("--confirm-deletions", action="store_true")
+    article = commands.add_parser(
+        "import-article",
+        help="Import one UTF-8 Markdown article for local search",
+        description="Import one article, then use search --target body --source article to find it locally.",
+    )
+    article.add_argument("file", type=Path, help="Path to one Markdown file")
+    article.add_argument("--id", dest="article_id", required=True, help="Stable article ID to reuse when updating")
+    article.add_argument("--title", required=True, help="Article title")
+    article.add_argument("--date", required=True, help="Article date in YYYY-MM-DD format")
     options = vars(parser.parse_args())
     command = options.pop("command")
     try:
@@ -50,6 +59,10 @@ def main():
             return 0
         if command == "sync":
             result = sync(config, confirm_deletions=options["confirm_deletions"])
+        elif command == "import-article":
+            from .articles import import_article
+
+            result = import_article(config, **options)
         elif command == "embed":
             from .embedding import embed
 

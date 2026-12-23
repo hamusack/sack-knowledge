@@ -9,11 +9,12 @@ from time import perf_counter
 
 from .embedding import awaiting_embeddings, vector_key
 from .errors import LocalCommandError
-from .query import Query, VISIBLE, encode, filters
+from .query import NON_ARTICLE_RECORD, Query, VISIBLE, encode, filters
 
 
 METHODS = ("fts", "word", "vector", "hybrid")
 FILTERS = {"start", "end", "person", "project", "source"}
+EVALUATION_VISIBLE = f"{VISIBLE} AND {NON_ARTICLE_RECORD}"
 
 
 @cache
@@ -35,7 +36,7 @@ def build_word_index(db):
         db.execute(f"""
             DELETE FROM word_fts WHERE rowid IN (
                 SELECT w.id FROM word_fingerprints w LEFT JOIN records r ON r.id=w.id
-                WHERE r.id IS NULL OR NOT ({VISIBLE}) OR w.fingerprint <> r.fingerprint
+                WHERE r.id IS NULL OR NOT ({EVALUATION_VISIBLE}) OR w.fingerprint <> r.fingerprint
             )
         """)
         db.execute("""
@@ -43,7 +44,7 @@ def build_word_index(db):
         """)
         rows = db.execute(f"""
             SELECT r.id, r.body, r.fingerprint FROM records r
-            LEFT JOIN word_fingerprints w ON w.id=r.id WHERE w.id IS NULL AND {VISIBLE}
+            LEFT JOIN word_fingerprints w ON w.id=r.id WHERE w.id IS NULL AND {EVALUATION_VISIBLE}
         """).fetchall()
         db.executemany("INSERT INTO word_fts(rowid, body) VALUES (?, ?)",
                        ((identifier, segment(body)) for identifier, body, _ in rows))
@@ -74,7 +75,7 @@ def hit_in_top_ten(db, identifiers, answers, options):
     if answers.intersection(identifiers):
         return True
     chunk_ids = json.dumps([int(identifier[2:]) for identifier in identifiers])
-    where, params = filters(**dict.fromkeys(FILTERS) | options)
+    where, params = filters(**dict.fromkeys(FILTERS) | options, include_articles=False)
     return any(f"r:{row[0]}" in answers for row in db.execute(f"""
         SELECT r.id FROM chunk_records cr JOIN records r ON r.id=cr.record_id
         WHERE cr.chunk_id IN (SELECT value FROM json_each(?)) AND {where}
@@ -99,7 +100,7 @@ def evaluate(config, path, embedder=None):
 
 def measure(config, entries, embedder):
     search = Query(config, embedder)
-    if "fallback" in search.search(entries[0][0], mode="vector"):
+    if "fallback" in search.search(entries[0][0], mode="vector", _include_articles=False):
         raise LocalCommandError("Evaluation needs current embeddings for every visible chunk. Run embed first.")
     report = []
     for method in METHODS:
@@ -116,7 +117,8 @@ def measure(config, entries, embedder):
                 scoring_ms = (perf_counter() - started) * 1000
 
             started = perf_counter()
-            response = search.search(text, target="body", mode=method, **options, _ranked=score)
+            response = search.search(text, target="body", mode=method, **options,
+                                     _ranked=score, _include_articles=False)
             elapsed.append((perf_counter() - started) * 1000 - scoring_ms)
             characters.append(len(encode(response)))
             if "fallback" in response or "unembedded" in response:
