@@ -205,11 +205,12 @@ def lexical_rows(db, where, params, query, *, word=False, external=False, includ
         match = " AND contains_text(r.body, ?)"
         phrase = '"' + query.replace('"', '""') + '"'
         matches = [phrase]
-        if not external and include_articles and db.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='article_fts'"
-        ).fetchone():
-            candidates += " UNION ALL SELECT rowid, 0.0 FROM article_fts WHERE article_fts MATCH ?"
-            matches.append(phrase)
+        if not external:
+            local_indexes = ("article_fts", "calendar_fts") if include_articles else ("calendar_fts",)
+            for index in local_indexes:
+                if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", (index,)).fetchone():
+                    candidates += f" UNION ALL SELECT rowid, 0.0 FROM {index} WHERE {index} MATCH ?"
+                    matches.append(phrase)
         cte = f"WITH words AS MATERIALIZED ({candidates}) "
         params = [*matches, *params, query]
     else:

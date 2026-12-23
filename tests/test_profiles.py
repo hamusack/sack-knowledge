@@ -8,6 +8,7 @@ import pytest
 from mcp.shared.memory import create_connected_server_and_client_session
 
 from sack_knowledge.articles import import_article
+from sack_knowledge.calendar import sync_calendar
 from sack_knowledge.embedding import embed
 from sack_knowledge.errors import ModelIntegrityError
 from sack_knowledge.mcp_server import server
@@ -115,6 +116,35 @@ def test_article_does_not_change_external_results_after_refresh(corpus, tmp_path
     local = Query(config, model)
     assert local.search("fixture", mode="hybrid", source="article")["items"][0]["id"] == imported["id"]
     assert "unembedded" not in local.search("fixture", mode="hybrid")
+
+
+def test_calendar_does_not_change_external_fts_order(corpus):
+    config, source, model = corpus
+    config["limits"]["search"] = 2000
+    config["calendar"] = {"accounts": {"synthetic-account": ["synthetic-calendar"]}}
+    source.rows["1"]["10"].update(title="Short message", body="fixture")
+    source.rows["1"]["11"].update(title="Long message", body="fixture fixture " + "x" * 19)
+    sync(config, source.open)
+    external = Query(config, model, profile_name="remote")
+    local = Query(config, model, profile_name="onsite")
+    before = external.search("fixture", mode="fts")
+    assert [row["title"] for row in before["items"]] == ["Short message", "Long message"]
+
+    event = {"id": "synthetic-event", "summary": "Unrelated meeting",
+             "description": "z" * 1000, "start": {"date": "2026-12-23"}, "end": {"date": "2026-12-24"}}
+
+    def update(item, token):
+        sync_calendar(config, "synthetic-account", "synthetic-calendar",
+                      lambda account, **params: {"items": [item], "nextSyncToken": token})
+        assert external.search("fixture", mode="fts") == before
+
+    update(event, "initial")
+    assert local.search("Unrelated meeting", mode="fts", source="calendar")["total"] == 1
+    update(event | {"summary": "Edited fixture meeting"}, "edited")
+    assert local.search("Unrelated meeting", mode="fts", source="calendar")["total"] == 0
+    assert local.search("Edited fixture meeting", mode="fts", source="calendar")["total"] == 1
+    update({"id": event["id"], "status": "cancelled"}, "cancelled")
+    assert local.search("Edited fixture meeting", mode="fts", source="calendar")["total"] == 0
 
 
 def test_external_fallback_and_pending_count_only_use_cleared_chunks(corpus):

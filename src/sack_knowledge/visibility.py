@@ -9,9 +9,9 @@ def profile(config, name, *, default_external=False):
 
 
 def visible_record(alias="r", *, external=False):
-    local_only = f"{alias}.source <> 'article' AND " if external else ""
+    local_only = f"{alias}.source NOT IN ('article', 'calendar') AND " if external else ""
     permission = "AND a.external_ai=1" if external else ""
-    unrestricted = "" if external else f"{alias}.source <> 'discord' OR "
+    unrestricted = "" if external else f"{alias}.source NOT IN ('discord', 'calendar') OR "
     return f"""{local_only}{alias}.deleted=0 AND ({unrestricted}EXISTS (
         SELECT 1 FROM allow_list a
         WHERE a.source={alias}.source AND a.target={alias}.account AND a.local_storage=1 {permission}
