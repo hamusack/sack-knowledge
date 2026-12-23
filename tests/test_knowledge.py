@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from mcp.shared.memory import create_connected_server_and_client_session
 
+from sack_knowledge.articles import import_article
 from sack_knowledge.mcp_server import server
 from sack_knowledge.embedding import embed
 from sack_knowledge import embedding
@@ -478,6 +479,40 @@ def test_eval_excludes_filtered_record_inside_a_returned_chunk(setup, tmp_path):
     sample = tmp_path / "questions.jsonl"
     sample.write_text(encode({"question": "人工衛星", "answers": ["r:2"], "filters": {"person": "Person 3"}}))
     assert [row["hit_rate"] for row in evaluate(config, sample, model)] == [0] * 4
+
+
+def test_eval_excludes_matching_articles_from_all_modes_and_word_index(setup, tmp_path):
+    config, source = setup
+    term = "syntheticwaterfall"
+    source.add("1", 0, term)
+    sync(config, source.open)
+    model = FakeEmbedder()
+    embed(config, model)
+    config["evaluation"] = {"word_index": True}
+    sample = tmp_path / "mixed.jsonl"
+    sample.write_text(encode({"question": term, "answers": ["r:1"]}), encoding="utf-8")
+    before = evaluate(config, sample, model)
+    article = tmp_path / "synthetic.md"
+    article.write_text((term + " ") * 20, encoding="utf-8")
+    for index in range(10):
+        import_article(config, article, f"article-{index}", "Synthetic", "2025-02-03")
+
+    # Simulate an existing word index built before evaluation excluded articles.
+    with closing(sqlite3.connect(config["storage"]["database"])) as db, db:
+        db.execute("""
+            INSERT INTO word_fts(rowid, body) SELECT id, body FROM records WHERE source='article'
+        """)
+        db.execute("""
+            INSERT INTO word_fingerprints SELECT id, fingerprint FROM records WHERE source='article'
+        """)
+
+    after = evaluate(config, sample, model)
+    assert [row["hit_rate"] for row in after] == [row["hit_rate"] for row in before] == [1] * 4
+    assert [row["mean_characters"] for row in after] == [row["mean_characters"] for row in before]
+    assert Query(config).search(term, mode="fts", source="article")["total"] == 10
+    with closing(sqlite3.connect(config["storage"]["database"])) as db:
+        assert db.execute("SELECT rowid FROM word_fts").fetchall() == [(1,)]
+        assert db.execute("SELECT id FROM word_fingerprints").fetchall() == [(1,)]
 
 
 def test_fallback_metadata_fits_even_at_max_sqlite_ids():

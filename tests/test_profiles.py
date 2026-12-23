@@ -7,10 +7,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from mcp.shared.memory import create_connected_server_and_client_session
 
+from sack_knowledge.articles import import_article
 from sack_knowledge.embedding import embed
 from sack_knowledge.errors import ModelIntegrityError
 from sack_knowledge.mcp_server import server
 from sack_knowledge.query import Query
+from sack_knowledge.refresh import refresh
 from sack_knowledge.sync import sync
 
 
@@ -97,6 +99,22 @@ def test_external_fts_matches_local_relevance_order_when_all_entries_are_cleared
     order = [row["id"] for row in local["items"]]
     assert local == external and len(order) == 4
     assert order[0] == Query(config).search("fixture fixture", mode="fts")["items"][0]["id"]
+
+
+def test_article_does_not_change_external_results_after_refresh(corpus, tmp_path, monkeypatch):
+    config, source, model = corpus
+    external = Query(config, model, profile_name="remote")
+    before = {mode: external.search("fixture", mode=mode) for mode in ("fts", "vector", "hybrid")}
+    article = tmp_path / "synthetic.md"
+    article.write_text("fixture " * 100, encoding="utf-8")
+    imported = import_article(config, article, "synthetic", "Fixture article", "2025-01-01")
+    monkeypatch.setattr("sack_knowledge.refresh.sync", lambda config: sync(config, source.open))
+    monkeypatch.setattr("sack_knowledge.refresh.embed", lambda config: embed(config, model))
+    assert refresh(config, root=tmp_path)["status"] == "success"
+    assert {mode: external.search("fixture", mode=mode) for mode in before} == before
+    local = Query(config, model)
+    assert local.search("fixture", mode="hybrid", source="article")["items"][0]["id"] == imported["id"]
+    assert "unembedded" not in local.search("fixture", mode="hybrid")
 
 
 def test_external_fallback_and_pending_count_only_use_cleared_chunks(corpus):
