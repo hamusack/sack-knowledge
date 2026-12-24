@@ -26,10 +26,12 @@ from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
+from types import MethodType
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .errors import LocalCommandError
 from .query import encode, timestamp
+from .visibility import ensure_permission_revision, google_account_binding, require_google_reader_binding
 
 
 class CalendarSyncTokenExpired(Exception):
@@ -64,13 +66,14 @@ def list_page(list_events, account, request):
     raise LocalCommandError("Calendar events.list failed")
 
 
-def fetch_events(list_events, account, calendar, token):
+def fetch_events(list_events, account, calendar, token, require_current):
     request = {"calendarId": calendar, "showDeleted": True, "singleEvents": False}
     if token is not None:
         request["syncToken"] = token
     events = {}
     seen_pages = set()
     while True:
+        require_current()
         page = list_page(list_events, account, request)
         if not isinstance(page, dict) or not isinstance(page.get("items", []), list):
             raise ValueError("Invalid Calendar page")
@@ -141,6 +144,9 @@ def calendar_database(config):
     with closing(sqlite3.connect(path, timeout=60)) as db:
         db.execute("PRAGMA foreign_keys=ON")
         db.executescript(Path(__file__).with_name("schema.sql").read_text())
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            ensure_permission_revision(db)
         if not db.execute("SELECT 1 FROM sqlite_schema WHERE name='calendar_fts' AND type='table'").fetchone():
             with db:
                 db.execute("BEGIN IMMEDIATE")
@@ -163,12 +169,14 @@ def calendar_database(config):
 def apply_permissions(db, targets):
     with db:
         db.execute("""
-            UPDATE allow_list SET local_storage=0, external_ai=0
-            WHERE source='calendar' AND target NOT IN (SELECT value FROM json_each(?))
+            UPDATE allow_list SET local_storage=0, external_ai=0, permission_revision=permission_revision+1
+            WHERE source='calendar' AND (local_storage<>0 OR external_ai<>0)
+              AND target NOT IN (SELECT value FROM json_each(?))
         """, (encode(sorted(targets)),))
         db.executemany("""
             INSERT INTO allow_list(source, target, local_storage, external_ai) VALUES ('calendar', ?, 1, 0)
-            ON CONFLICT(source, target) DO UPDATE SET local_storage=1, external_ai=0
+            ON CONFLICT(source, target) DO UPDATE SET local_storage=1, external_ai=0,
+                permission_revision=permission_revision+1 WHERE local_storage<>1 OR external_ai<>0
         """, ((target,) for target in sorted(targets)))
 
 
@@ -182,37 +190,51 @@ def apply_calendar_permissions(config):
 
 def permitted_sync_state(db, target):
     return db.execute("""
-        SELECT s.token, s.last_success FROM allow_list a
+        SELECT s.token, s.last_success, a.permission_revision FROM allow_list a
         LEFT JOIN sync_state s ON s.source=a.source AND s.account=a.target
         WHERE a.source='calendar' AND a.target=? AND a.local_storage=1
     """, (target,)).fetchone()
 
 
-def sync_calendar(config, account, calendar, list_events: Callable):
-    """Manually sync one allow-listed calendar via list_events(account, **events_list_params)."""
+def sync_calendar(config, account, calendar, list_events: Callable, *, apply_config=True):
+    """Sync one allow-listed calendar. Enrolled aliases require an applied allow-list."""
     targets = allowed_targets(config)
     target = encode([account, calendar])
     with calendar_database(config) as db:
-        apply_permissions(db, targets)
+        bound_email = google_account_binding(db, account)
+        if bound_email is not None:
+            from .google_readers import GoogleReadOnlyReader
+
+            if not isinstance(list_events, MethodType) or list_events.__func__ is not GoogleReadOnlyReader.list_events:
+                raise LocalCommandError("A bound Google account requires a GoogleReadOnlyReader events method")
+            require_google_reader_binding(list_events.__self__, account, bound_email)
+        elif apply_config:
+            apply_permissions(db, targets)
         previous = permitted_sync_state(db, target)
         if target not in targets or previous is None:
             raise LocalCommandError("Calendar sync requires explicit account and calendar permission")
+
+        def require_current():
+            if permitted_sync_state(db, target) != previous:
+                raise LocalCommandError("Calendar permission or sync state changed during fetch")
+            if google_account_binding(db, account) != bound_email:
+                raise LocalCommandError("Calendar account binding changed during fetch")
+
         token = previous[0]
         if token is not None:
             try:
-                events, next_token = fetch_events(list_events, account, calendar, token)
+                events, next_token = fetch_events(list_events, account, calendar, token, require_current)
             except CalendarSyncTokenExpired:
                 token = None
         full = token is None
         if full:
             try:
-                events, next_token = fetch_events(list_events, account, calendar, None)
+                events, next_token = fetch_events(list_events, account, calendar, None, require_current)
             except CalendarSyncTokenExpired:
                 raise LocalCommandError("Calendar full sync failed with HTTP 410") from None
         with db:
             db.execute("BEGIN IMMEDIATE")
-            if permitted_sync_state(db, target) != previous:
-                raise LocalCommandError("Calendar permission or sync state changed during fetch")
+            require_current()
             now = timestamp(datetime.now(UTC).isoformat())
             active = set()
             cancelled = set()

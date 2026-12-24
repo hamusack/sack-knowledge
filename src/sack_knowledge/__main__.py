@@ -31,13 +31,19 @@ def main():
     commands.add_parser("embed")
     commands.add_parser("refresh")
     commands.add_parser("calendar-permissions", help="Apply the Calendar allow-list offline")
+    commands.add_parser("gmail-permissions", help="Apply the Gmail allow-list offline")
+    enroll = commands.add_parser("google-enroll", help="Authorize one configured Google account")
+    enroll.add_argument("account", help="Stable Google account alias")
+    enroll.add_argument("--renew", action="store_true", help="Replace the grant for the same account")
     backup_command = commands.add_parser("backup")
     backup_mode = backup_command.add_mutually_exclusive_group()
     backup_mode.add_argument("--init", action="store_const", const="init", dest="mode")
     backup_mode.add_argument("--verify", action="store_const", const="verify", dest="mode")
     commands.add_parser("eval").add_argument("questions", nargs="?", default="local/questions.jsonl")
     sync_command = commands.add_parser("sync")
-    sync_command.add_argument("source", choices=("discord",))
+    sync_command.add_argument("source", choices=("discord", "gmail", "calendar"))
+    sync_command.add_argument("--account", help="Required Google account alias")
+    sync_command.add_argument("--calendar", help="Required concrete Calendar ID for Calendar sync")
     sync_command.add_argument("--confirm-deletions", action="store_true")
     article = commands.add_parser(
         "import-article",
@@ -50,6 +56,14 @@ def main():
     article.add_argument("--date", required=True, help="Article date in YYYY-MM-DD format")
     options = vars(parser.parse_args())
     command = options.pop("command")
+    if command == "sync":
+        source = options["source"]
+        if source == "discord":
+            if options["account"] is not None or options["calendar"] is not None:
+                sync_command.error("Google target options require Gmail or Calendar")
+        elif (options["account"] is None or options["confirm_deletions"]
+              or (source == "calendar") != (options["calendar"] is not None)):
+            sync_command.error("Google sync requires --account and Calendar sync also requires --calendar")
     try:
         config_path = options.pop("config")
         config = load_config(config_path)
@@ -59,7 +73,16 @@ def main():
             server(config, profile_name=options["profile"]).run(transport="stdio")
             return 0
         if command == "sync":
-            result = sync(config, confirm_deletions=options["confirm_deletions"])
+            if source == "discord":
+                result = sync(config, confirm_deletions=options["confirm_deletions"])
+            else:
+                from .google_oauth import sync_google
+
+                result = sync_google(config, source, options["account"], options["calendar"])
+        elif command == "google-enroll":
+            from .google_oauth import enroll_google
+
+            result = enroll_google(config, **options)
         elif command == "import-article":
             from .articles import import_article
 
@@ -76,6 +99,10 @@ def main():
             from .calendar import apply_calendar_permissions
 
             result = apply_calendar_permissions(config)
+        elif command == "gmail-permissions":
+            from .gmail_sync import apply_gmail_permissions
+
+            result = apply_gmail_permissions(config)
         elif command == "backup":
             from .backup import backup
 
@@ -91,7 +118,7 @@ def main():
         else:
             result = getattr(Query(config, profile_name=options.pop("profile")), command)(**options)
         print(encode(result))
-        if command == "sync" and result["deletions_held"]:
+        if command == "sync" and source == "discord" and result["deletions_held"]:
             return 1
         if command == "refresh" and result["status"] == "failed":
             return 1

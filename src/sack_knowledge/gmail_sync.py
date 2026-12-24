@@ -15,6 +15,7 @@ from uuid import uuid4
 from .errors import LocalCommandError
 from .gmail_content import extract_gmail_content
 from .query import encode
+from .visibility import ensure_permission_revision, google_account_binding, require_google_reader_binding
 
 
 class GmailNotFound(Exception):
@@ -41,8 +42,7 @@ def _database(config):
             db.executescript(Path(__file__).with_name("schema.sql").read_text())
             with db:
                 db.execute("BEGIN IMMEDIATE")
-                if not any(row[1] == "permission_revision" for row in db.execute("PRAGMA table_info(allow_list)")):
-                    db.execute("ALTER TABLE allow_list ADD COLUMN permission_revision INTEGER NOT NULL DEFAULT 0")
+                ensure_permission_revision(db)
                 db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS gmail_fts USING fts5(body, tokenize='trigram')")
             yield db
     except (OSError, sqlite3.Error, UnicodeError):
@@ -245,11 +245,6 @@ def _sync_state(db, account):
     """, (account,)).fetchone()
 
 
-def _require_state(db, account, previous):
-    if _sync_state(db, account) != previous:
-        raise LocalCommandError("Gmail permission or sync state changed during fetch")
-
-
 def _publish(db, account, checkpoint):
     now = datetime.now(UTC).isoformat(timespec="microseconds")
     # Keep existing chunks for unchanged originals so previously returned IDs still work.
@@ -308,16 +303,24 @@ def sync_gmail(config, account: str, reader: GmailReader, *, root=Path("local"))
         previous = _sync_state(db, account)
         if previous is None:
             raise LocalCommandError("Gmail sync requires explicit personal account permission")
+        bound_email = google_account_binding(db, account)
+        require_google_reader_binding(reader, account, bound_email)
+
+        def require_current(connection):
+            if _sync_state(connection, account) != previous:
+                raise LocalCommandError("Gmail permission or sync state changed during fetch")
+            if google_account_binding(connection, account) != bound_email:
+                raise LocalCommandError("Gmail account binding changed during fetch")
 
         def archive(month, content):
             # Serialize one original write with offline permission changes.
             with guard:
                 guard.execute("BEGIN IMMEDIATE")
-                _require_state(guard, account, previous)
+                require_current(guard)
                 Path(root).mkdir(mode=0o700, parents=True, exist_ok=True)
                 return _store_original(root, month, content)
 
-        request = partial(_request, partial(_require_state, guard, account, previous))
+        request = partial(_request, partial(require_current, guard))
         fetch_pending = partial(_fetch_pending, db, reader, request, archive, account)
         db.execute("""
             CREATE TEMP TABLE stage(
@@ -343,6 +346,6 @@ def sync_gmail(config, account: str, reader: GmailReader, *, root=Path("local"))
         db.commit()
         with db:
             db.execute("BEGIN IMMEDIATE")
-            _require_state(db, account, previous)
+            require_current(db)
             _publish(db, account, checkpoint)
     return {"full": full}

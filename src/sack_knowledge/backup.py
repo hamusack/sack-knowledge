@@ -191,6 +191,7 @@ def excluded_paths(config, root, database, stage=None):
     return {database, *(database.with_name(database.name + suffix)
                          for suffix in ("-wal", "-shm", "-journal")),
             root / WORK, root / STAGE, root / ".backup.lock", root / ".refresh.lock",
+            root / "google-oauth",
             Path(config.get("embedding", {}).get("cache", "local/models")).resolve(),
             *(path for path in root.glob(f"{STAGE_PREFIX}*") if path != stage)}
 

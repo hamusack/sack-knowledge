@@ -9,9 +9,10 @@ from contextlib import closing
 import pytest
 
 from sack_knowledge import google_readers
-from sack_knowledge.calendar import CalendarSyncTokenExpired, sync_calendar
+from sack_knowledge.calendar import CalendarSyncTokenExpired, apply_calendar_permissions, sync_calendar
 from sack_knowledge.errors import LocalCommandError
 from sack_knowledge.gmail_sync import GmailNotFound, apply_gmail_permissions, sync_gmail
+from sack_knowledge.google_oauth import _store_binding
 from sack_knowledge.google_readers import GoogleReadOnlyReader
 
 ALIAS = "sample"
@@ -84,6 +85,79 @@ def saved(config, source):
         ).fetchall()
         token = db.execute("SELECT token FROM sync_state WHERE source=?", (source,)).fetchone()[0]
     return records, token
+
+
+@pytest.mark.parametrize("source", ["gmail", "calendar"])
+@pytest.mark.parametrize("problem", ["different-address", "different-token-account", "opaque-adapter"])
+def test_python_sync_refuses_mismatch_with_enrolled_account(http, config, tmp_path, source, problem):
+    replies, calls = http
+    database = config["storage"]["database"]
+    _store_binding(database, ALIAS, EMAIL)
+    apply_gmail_permissions(config)
+    if source == "calendar":
+        apply_calendar_permissions(config)
+    adapter = GoogleReadOnlyReader(account_alias=ALIAS, access_token=TOKEN,
+                                  expected_email="other@example.test" if problem == "different-address" else EMAIL)
+    list_events = adapter.list_events
+    expected_calls = []
+    message = "address does not match the stored account binding"
+    if problem == "different-token-account":
+        replies.append((200, PROFILE | {"emailAddress": "other@example.test"}))
+        expected_calls.append((GMAIL, f"{MAILBOX}/profile"))
+        message = "adapter request failed|events.list failed"
+    elif problem == "opaque-adapter":
+        adapter = object()
+        message = "requires a GoogleReadOnlyReader"
+
+        def list_events(*args, **kwargs):
+            pytest.fail("unexpected fetch")
+
+    with pytest.raises(LocalCommandError, match=message):
+        if source == "gmail":
+            sync_gmail(config, ALIAS, adapter, root=tmp_path)
+        else:
+            sync_calendar(config, ALIAS, CALENDAR, list_events)
+    assert calls == expected_calls
+    with closing(sqlite3.connect(database)) as db:
+        assert db.execute("SELECT * FROM records").fetchall() == []
+        assert db.execute("SELECT * FROM sync_state").fetchall() == []
+    assert not list(tmp_path.rglob("*.eml"))
+
+
+def test_matching_enrolled_account_can_sync_through_python(http, config, tmp_path):
+    replies, _ = http
+    _store_binding(config["storage"]["database"], ALIAS, EMAIL)
+    apply_gmail_permissions(config)
+    apply_calendar_permissions(config)
+    replies.extend([
+        (200, PROFILE), (200, {}), (200, {"historyId": "11"}),
+        (200, {"nextSyncToken": "calendar-token"}),
+    ])
+    adapter = GoogleReadOnlyReader(account_alias=ALIAS, expected_email=EMAIL.upper(), access_token=TOKEN)
+    assert sync_gmail(config, ALIAS, adapter, root=tmp_path) == {"full": True}
+    assert sync_calendar(config, ALIAS, CALENDAR, adapter.list_events) == {"full": True, "events": 0}
+    assert saved(config, "gmail") == ([], "11")
+    assert saved(config, "calendar") == ([], "calendar-token")
+
+
+def test_bound_calendar_rejects_another_method_on_the_same_reader(http, config):
+    _, calls = http
+    _store_binding(config["storage"]["database"], ALIAS, EMAIL)
+    with pytest.raises(LocalCommandError, match="requires a GoogleReadOnlyReader events method"):
+        sync_calendar(config, ALIAS, CALENDAR, reader().mailbox_history_id)
+    assert calls == []
+
+
+def test_bound_python_calendar_sync_keeps_revocation_with_stale_config(http, config):
+    _, calls = http
+    _store_binding(config["storage"]["database"], ALIAS, EMAIL)
+    apply_calendar_permissions(config)
+    apply_calendar_permissions(config | {"calendar": {"accounts": {}}})
+    with pytest.raises(LocalCommandError, match="explicit account and calendar permission"):
+        sync_calendar(config, ALIAS, CALENDAR, reader().list_events)
+    assert calls == []
+    with closing(sqlite3.connect(config["storage"]["database"])) as db:
+        assert db.execute("SELECT local_storage FROM allow_list WHERE source='calendar'").fetchall() == [(0,)]
 
 
 def test_gmail_sync_uses_verified_rest_and_recovers_from_history_404(http, config, tmp_path):
