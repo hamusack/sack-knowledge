@@ -22,6 +22,7 @@ TAG = "sack-knowledge"
 PENDING_TAG = "sack-knowledge-pending"
 STAGE = ".backup-database.sqlite3"
 STAGE_PREFIX = ".backup-stage-"
+PLAUD_TEMP_PREFIX = ".plaud-"
 WORK = ".backup-work"
 STATE = "backup-state.json"
 PASSWORD_NOTICE = "Store a separate copy of the backup password file outside the backup repository."
@@ -201,6 +202,7 @@ def exclusions(config, root, database, stage):
             for argument in ("--exclude", literal_pattern(path))] + [
         "--exclude", ".venv",
         "--exclude", "gmail/**/.sack-knowledge-gmail-*.tmp",
+        "--exclude", literal_pattern(root / PLAUD_TEMP_PREFIX) + "*",
     ]
 
 
@@ -221,6 +223,7 @@ def require_backed_up_files(config, config_path, root, database, password):
     for setting, value in required.items():
         path = Path(value).absolute() if isinstance(value, (str, Path)) and value else None
         if (path is None or not path.is_relative_to(root) or path.resolve() != path or not path.is_file()
+                or path.relative_to(root).parts[0].startswith(PLAUD_TEMP_PREFIX)
                 or ".venv" in path.relative_to(root).parts or any(path.is_relative_to(item) for item in excluded)):
             raise LocalCommandError(f"{setting} must point to a regular file inside the backup set.")
 

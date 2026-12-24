@@ -108,6 +108,12 @@ def remove_chunk(db, record):
     db.execute("DELETE FROM chunks WHERE first_record_id=?", (record,))
 
 
+def update_event_times(db, event_id, start, end):
+    db.execute("""
+        UPDATE events SET starts_at=?, ends_at=? WHERE id=? AND (starts_at, ends_at) IS NOT (?, ?)
+    """, (start, end, event_id, start, end))
+
+
 def upsert_event(db, target, calendar, event, now):
     start, end = event_time(event["start"]), event_time(event["end"])
     edited = timestamp(event["updated"]) if event.get("updated") else None
@@ -125,11 +131,13 @@ def upsert_event(db, target, calendar, event, now):
             title=excluded.title, body=excluded.body, original_ref=excluded.original_ref,
             fingerprint=excluded.fingerprint, deleted=0
         WHERE records.deleted=1 OR records.fingerprint<>excluded.fingerprint
-        RETURNING id
+        RETURNING id, event_id
     """, (target, source_id, start, now, edited, title, body, ref, calendar, fingerprint)).fetchone()
     if inserted is None:
         return
-    record = inserted[0]
+    record, event_id = inserted
+    if event_id is not None:
+        update_event_times(db, event_id, start, end)
     remove_chunk(db, record)
     chunk = db.execute("INSERT INTO chunks(first_record_id, starts_at, ends_at, body) VALUES (?, ?, ?, ?)",
                        (record, start, end, body)).lastrowid

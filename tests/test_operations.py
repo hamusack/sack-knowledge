@@ -157,6 +157,7 @@ def test_backup_restic_commands_exclude_live_files_and_keep_staged_copy(backup_c
     assert {str(database), *(str(database) + suffix for suffix in ("-shm", "-wal", "-journal")),
             str(root / backup.WORK), ".venv", str(root / "models"), str(old)} <= excluded
     assert "gmail/**/.sack-knowledge-gmail-*.tmp" in excluded
+    assert {pattern for pattern in excluded if ".plaud-" in pattern} == {str(root / ".plaud-*")}
     assert str(root / "google-oauth") in excluded
     assert list(root.glob(backup.STAGE_PREFIX + "*")) == [old]
     assert commands[0][commands[0].index("--tag") + 1] == backup.PENDING_TAG
@@ -263,6 +264,16 @@ def test_required_symlinks_are_rejected_before_backup(backup_config, setting):
         backup.backup(config, root=root)
     assert setting in str(error.value)
     assert str(root) not in str(error.value)
+
+
+def test_backup_rejects_required_file_in_plaud_temporary_directory(backup_config):
+    config, root, _, _ = backup_config
+    scratch = root / ".plaud-fixture"
+    scratch.mkdir()
+    config_path = scratch / "config.toml"
+    config_path.touch()
+    with pytest.raises(LocalCommandError, match="--config must point to a regular file inside the backup set"):
+        backup.backup(config, root=root, config_path=config_path)
 
 
 def test_repository_must_still_be_pinned_after_each_restic_call(tmp_path, monkeypatch):
