@@ -94,9 +94,14 @@ def _strip_reply(text: str) -> str:
     end = len(lines)
     while end and (not lines[end - 1].strip() or lines[end - 1].lstrip().startswith(">")):
         end -= 1
-    if (end and any(line.lstrip().startswith(">") for line in lines[end:])
-            and re.fullmatch(r"(?:On .+ wrote:|.+(?:さん|様)は書きました[:：])", lines[end - 1].strip())):
-        lines = lines[:end - 1]
+    if end and any(line.lstrip().startswith(">") for line in lines[end:]):
+        attribution = lines[end - 1].strip()
+        if re.fullmatch(r"(?:On .+ wrote:|.+(?:さん|様)は書きました[:：])", attribution):
+            lines = lines[:end - 1]
+        # shortcut: recognize one comma fold, extend if other folds occur in receipts.
+        elif (end >= 2 and re.fullmatch(r"On .+,", lines[end - 2].strip())
+                and re.fullmatch(r".+ wrote:", attribution)):
+            lines = lines[:end - 2]
     return "\n".join(lines).strip()
 
 

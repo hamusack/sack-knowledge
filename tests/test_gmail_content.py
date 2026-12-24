@@ -121,6 +121,35 @@ def test_plain_reply_and_signature_markers_preserve_order_details(tail):
     assert extract(response(message.as_bytes())).body == current
 
 
+def test_folded_english_reply_removes_quoted_purchase_only_from_search_text():
+    message = EmailMessage()
+    current = "注文番号 A-007\n合計 4,200円\n> 3,000円で送料無料"
+    message.set_content(
+        current + "\n\nOn Monday, December 21, 2026,\n"
+        "Example Sender <sender@example.invalid> wrote:\n> Previous total: 500\n"
+    )
+    raw = message.as_bytes(policy=SMTP)
+
+    result = extract(response(raw))
+    assert result.body == current
+    assert result.raw_bytes == raw
+    assert result.raw_sha256 == sha256(raw).hexdigest()
+
+
+@pytest.mark.parametrize("tail", [
+    "On Monday,\nExample Sender wrote:\nCurrent item: 4,200円",
+    "On Monday,\n\nExample Sender wrote:\n> 3,000円で送料無料",
+    "On Monday, shipping is free.\nExample Sender wrote:\n> 3,000円で送料無料",
+    "> 3,000円で送料無料",
+])
+def test_purchase_text_without_folded_reply_marker_is_preserved(tail):
+    message = EmailMessage()
+    current = "注文番号 A-008\n合計 4,200円\n\n" + tail
+    message.set_content(current)
+
+    assert extract(response(message.as_bytes())).body == current
+
+
 def test_padded_urlsafe_raw_and_unknown_charset():
     raw = b"Content-Type: text/plain; charset=unknown-test\r\n\r\n" + "注文".encode()
     message = response(raw)
