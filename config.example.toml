@@ -54,7 +54,12 @@ count = 2000
 # [calendar.accounts]
 # "<account-alias>" = ["<calendar-id>"]
 
-# Opt in to whole personal mailboxes for manual, local-only fixture sync.
-# Apply changes with apply_gmail_permissions(config).
+# Opt in to whole personal mailboxes for manual, local-only sync.
+# Apply edits offline with: python -m sack_knowledge gmail-permissions
 # [gmail.accounts]
 # "<account-alias>" = "personal"
+
+# Bind each OAuth alias to the canonical Gmail address before enrollment.
+# See docs/google-readers.md for desktop settings and manual sync commands.
+# [google.accounts]
+# personal = "person@example.com"

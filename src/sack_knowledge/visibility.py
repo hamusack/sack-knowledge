@@ -1,3 +1,30 @@
+from .errors import LocalCommandError
+
+
+def google_account_binding(db, account):
+    if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='google_account_bindings'").fetchone():
+        row = db.execute("SELECT email FROM google_account_bindings WHERE account=?", (account,)).fetchone()
+        if row is not None:
+            if not isinstance(row[0], str) or not row[0]:
+                raise LocalCommandError("Invalid stored Google account binding")
+            return row[0]
+    return None
+
+
+def require_google_reader_binding(reader, account, email):
+    if email is not None:
+        from .google_readers import GoogleReadOnlyReader
+
+        if type(reader) is not GoogleReadOnlyReader:
+            raise LocalCommandError("A bound Google account requires a GoogleReadOnlyReader")
+        reader.require_account_binding(account, email)
+
+
+def ensure_permission_revision(db):
+    if not any(row[1] == "permission_revision" for row in db.execute("PRAGMA table_info(allow_list)")):
+        db.execute("ALTER TABLE allow_list ADD COLUMN permission_revision INTEGER NOT NULL DEFAULT 0")
+
+
 def profile(config, name, *, default_external=False):
     if name is None:
         return ("external" if default_external else "local"), default_external

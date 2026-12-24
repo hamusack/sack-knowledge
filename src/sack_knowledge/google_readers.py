@@ -4,6 +4,7 @@ import http.client
 import json
 import re
 from contextlib import closing
+from typing import Callable
 from urllib.parse import quote, urlencode
 
 from .calendar import CalendarSyncTokenExpired
@@ -36,19 +37,20 @@ def _cursor(query, key, value):
 class GoogleReadOnlyReader:
     """Implement GmailReader and expose list_events for sync_calendar."""
 
-    __slots__ = ("_alias", "_email", "_access_token", "_verified")
+    __slots__ = ("_alias", "_email", "_access_token", "_token_provider", "_verified")
 
-    def __init__(self, *, account_alias: str, expected_email: str, access_token: str):
+    def __init__(self, *, account_alias: str, expected_email: str, access_token: str | Callable[[], str]):
         if (not isinstance(account_alias, str) or not account_alias or not account_alias.isprintable()
                 or account_alias != account_alias.strip()):
             raise LocalCommandError("Invalid Google account alias")
         if not _matches(expected_email, _EMAIL):
             raise LocalCommandError("Invalid expected Google account address")
-        if not _matches(access_token, _BEARER):
+        if not callable(access_token) and not _matches(access_token, _BEARER):
             raise LocalCommandError("Invalid Google OAuth access token")
         self._alias = account_alias
         self._email = expected_email.lower()
-        self._access_token = access_token
+        self._token_provider = access_token if callable(access_token) else None
+        self._access_token = None if self._token_provider is not None else access_token
         self._verified = False
 
     def _get(self, host, path, query=None, *, status_error=None):
@@ -91,12 +93,29 @@ class GoogleReadOnlyReader:
 
     def _verify(self, account):
         self._require_alias(account)
+        if self._token_provider is not None:
+            token = self._token_provider()
+            if not _matches(token, _BEARER):
+                raise LocalCommandError("Invalid Google OAuth access token")
+            if token != self._access_token:
+                self._access_token = token
+                self._verified = False
         if not self._verified:
-            self._profile()
+            return self._profile()
+
+    def verify_account(self):
+        self._verify(self._alias)
+
+    def require_account_binding(self, account, email):
+        self._require_alias(account)
+        if email != self._email:
+            raise LocalCommandError("Google reader address does not match the stored account binding")
 
     def mailbox_history_id(self, account: str) -> str:
-        self._require_alias(account)
-        return _history_id(self._profile().get("historyId"))
+        profile = self._verify(account)
+        if profile is None:
+            profile = self._profile()
+        return _history_id(profile.get("historyId"))
 
     def list_messages(self, account: str, *, includeSpamTrash=True, pageToken=None) -> dict:
         if includeSpamTrash is not True:
