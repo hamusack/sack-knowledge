@@ -3,7 +3,8 @@
 Load a TOML config with the account alias and allowed Calendar IDs listed under
 [calendar.accounts], then call sync_calendar(config, alias, calendar_id, list_events).
 The adapter receives the account alias and Google events.list keyword parameters.
-Return the decoded response and translate HTTP 410 to CalendarSyncTokenExpired.
+Return the decoded response and translate HTTP 410 on syncToken requests
+to CalendarSyncTokenExpired.
 The adapter is responsible for selecting the correct account; use concrete Calendar IDs.
 
 Search imported titles, descriptions, and locations with the local CLI:

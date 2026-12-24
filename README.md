@@ -127,6 +127,8 @@ NAS上の保存先は`local/config.toml`で指定します。保存するSQLite�
 
 [Local Gmail sync and storage](docs/gmail-sync.md)
 
+[Manual Gmail and Google Calendar REST readers](docs/google-readers.md)
+
 GmailとGoogleカレンダーの方法は、Googleの公式ガイド[Synchronize clients with Gmail](https://developers.google.com/workspace/gmail/api/guides/sync)と[Events: list](https://developers.google.com/workspace/calendar/api/v3/reference/events/list)に従います。
 
 ## Discordの既存DB
