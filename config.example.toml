@@ -53,3 +53,8 @@ count = 2000
 # An empty or omitted list revokes local access while retaining stored events.
 # [calendar.accounts]
 # "<account-alias>" = ["<calendar-id>"]
+
+# Opt in to whole personal mailboxes for manual, local-only fixture sync.
+# Apply changes with apply_gmail_permissions(config).
+# [gmail.accounts]
+# "<account-alias>" = "personal"

@@ -9,12 +9,12 @@ from time import perf_counter
 
 from .embedding import awaiting_embeddings, vector_key
 from .errors import LocalCommandError
-from .query import NON_ARTICLE_RECORD, Query, VISIBLE, encode, filters
+from .query import EVALUATION_SOURCE, Query, VISIBLE, encode, filters
 
 
 METHODS = ("fts", "word", "vector", "hybrid")
 FILTERS = {"start", "end", "person", "project", "source"}
-EVALUATION_VISIBLE = f"{VISIBLE} AND {NON_ARTICLE_RECORD}"
+EVALUATION_VISIBLE = f"{VISIBLE} AND {EVALUATION_SOURCE}"
 
 
 @cache
