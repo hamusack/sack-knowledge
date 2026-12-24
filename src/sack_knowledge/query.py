@@ -32,7 +32,7 @@ def timestamp(value):
 
 
 VISIBLE = visible_record()
-EVALUATION_SOURCE = "r.source NOT IN ('article', 'gmail')"
+EVALUATION_SOURCE = "r.source NOT IN ('article', 'gmail', 'obsidian')"
 
 
 def filters(start, end, person, project, source, *, external=False, scoped_name="NULL", include_articles=True):
@@ -206,7 +206,9 @@ def lexical_rows(db, where, params, query, *, word=False, external=False, includ
         phrase = '"' + query.replace('"', '""') + '"'
         matches = [phrase]
         if not external:
-            local_indexes = ("article_fts", "calendar_fts", "gmail_fts") if include_articles else ("calendar_fts",)
+            local_indexes = ("calendar_fts",)
+            if include_articles:
+                local_indexes += ("article_fts", "gmail_fts", "obsidian_fts")
             for index in local_indexes:
                 if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", (index,)).fetchone():
                     candidates += f" UNION ALL SELECT rowid, 0.0 FROM {index} WHERE {index} MATCH ?"
@@ -265,7 +267,7 @@ class Query:
 
     def metadata(self, db):
         if self.external and db.execute("""
-            SELECT 1 FROM allow_list WHERE source<>'gmail' AND local_storage=1 AND external_ai=0 LIMIT 1
+            SELECT 1 FROM allow_list WHERE source NOT IN ('gmail', 'obsidian') AND local_storage=1 AND external_ai=0 LIMIT 1
         """).fetchone():
             return {"withheld": True}
         return {}

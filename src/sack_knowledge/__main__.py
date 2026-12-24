@@ -41,7 +41,7 @@ def main():
     backup_mode.add_argument("--verify", action="store_const", const="verify", dest="mode")
     commands.add_parser("eval").add_argument("questions", nargs="?", default="local/questions.jsonl")
     sync_command = commands.add_parser("sync")
-    sync_command.add_argument("source", choices=("discord", "gmail", "calendar"))
+    sync_command.add_argument("source", choices=("discord", "gmail", "calendar", "obsidian"))
     sync_command.add_argument("--account", help="Required Google account alias")
     sync_command.add_argument("--calendar", help="Required concrete Calendar ID for Calendar sync")
     sync_command.add_argument("--confirm-deletions", action="store_true")
@@ -58,9 +58,11 @@ def main():
     command = options.pop("command")
     if command == "sync":
         source = options["source"]
-        if source == "discord":
+        if source in ("discord", "obsidian"):
             if options["account"] is not None or options["calendar"] is not None:
                 sync_command.error("Google target options require Gmail or Calendar")
+            if source == "obsidian" and options["confirm_deletions"]:
+                sync_command.error("--confirm-deletions requires Discord")
         elif (options["account"] is None or options["confirm_deletions"]
               or (source == "calendar") != (options["calendar"] is not None)):
             sync_command.error("Google sync requires --account and Calendar sync also requires --calendar")
@@ -75,6 +77,10 @@ def main():
         if command == "sync":
             if source == "discord":
                 result = sync(config, confirm_deletions=options["confirm_deletions"])
+            elif source == "obsidian":
+                from .obsidian import sync_obsidian
+
+                result = sync_obsidian(config)
             else:
                 from .google_oauth import sync_google
 

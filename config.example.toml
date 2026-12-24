@@ -63,3 +63,9 @@ count = 2000
 # See docs/google-readers.md for desktop settings and manual sync commands.
 # [google.accounts]
 # personal = "person@example.com"
+
+# Manual local-only sync with an explicit list of vault subfolders.
+# Run sync obsidian after changing the list. An empty list withdraws all notes.
+# [obsidian]
+# vault_root = "/path/to/your/vault"
+# folders = ["Selected notes", "Journal/Public notes"]
