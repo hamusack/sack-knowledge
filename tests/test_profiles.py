@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import sqlite3
 from contextlib import closing, contextmanager
@@ -11,6 +12,7 @@ from sack_knowledge.articles import import_article
 from sack_knowledge.calendar import sync_calendar
 from sack_knowledge.embedding import embed
 from sack_knowledge.errors import ModelIntegrityError
+from sack_knowledge.gmail_sync import apply_gmail_permissions, sync_gmail
 from sack_knowledge.mcp_server import server
 from sack_knowledge.query import Query
 from sack_knowledge.refresh import refresh
@@ -145,6 +147,40 @@ def test_calendar_does_not_change_external_fts_order(corpus):
     assert local.search("Edited fixture meeting", mode="fts", source="calendar")["total"] == 1
     update({"id": event["id"], "status": "cancelled"}, "cancelled")
     assert local.search("Edited fixture meeting", mode="fts", source="calendar")["total"] == 0
+
+
+def test_gmail_does_not_change_external_ranking(corpus, tmp_path):
+    config, _, model = corpus
+    config["limits"]["search"] = 2000
+    config["gmail"] = {"accounts": {"synthetic": "personal"}}
+    external = Query(config, model, profile_name="remote")
+    before = {mode: external.search("fixture", mode=mode) for mode in ("fts", "vector", "hybrid")}
+    assert all(page["total"] == 2 for page in before.values())
+
+    class Mailbox:
+        def mailbox_history_id(self, account):
+            return "10"
+
+        def list_messages(self, account, **params):
+            return {"messages": [{"id": "one"}]}
+
+        def get_message(self, account, message_id, *, format):
+            raw = b"Subject: fixture\r\n\r\n" + b"fixture " * 100
+            return {"id": message_id, "threadId": "thread", "internalDate": "1704067200000",
+                    "raw": base64.urlsafe_b64encode(raw).decode()}
+
+        def list_history(self, account, **params):
+            return {"historyId": "10"}
+
+    apply_gmail_permissions(config)
+    sync_gmail(config, "synthetic", Mailbox(), root=tmp_path)
+    embed(config, model)
+    assert {mode: external.search("fixture", mode=mode) for mode in before} == before
+    assert Query(config, model).search("fixture", mode="fts", source="gmail")["total"] == 1
+    with closing(sqlite3.connect(config["storage"]["database"])) as db:
+        assert db.execute("""
+            SELECT c.embedding FROM chunks c JOIN records r ON r.id=c.first_record_id WHERE r.source='gmail'
+        """).fetchall() == [(None,)]
 
 
 def test_external_fallback_and_pending_count_only_use_cleared_chunks(corpus):

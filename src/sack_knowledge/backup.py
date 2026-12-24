@@ -199,6 +199,7 @@ def exclusions(config, root, database, stage):
     return [argument for path in sorted(excluded_paths(config, root, database, stage))
             for argument in ("--exclude", literal_pattern(path))] + [
         "--exclude", ".venv",
+        "--exclude", "gmail/**/.sack-knowledge-gmail-*.tmp",
     ]
 
 

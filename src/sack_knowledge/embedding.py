@@ -21,10 +21,10 @@ TOKENIZER_HASH = "0a94ac9a0a02c067bdef25b72ae9f4ee33f48f552e55988d444f6d25eeb1d0
 MAX_TOKENS = 8192
 QUERY_PREFIX = "検索クエリ: "
 PASSAGE_PREFIX = "検索文書: "
-NON_ARTICLE_CHUNK = """NOT EXISTS (
-    SELECT 1 FROM records r WHERE r.id=c.first_record_id AND r.source='article'
+EMBEDDABLE_SOURCE = """NOT EXISTS (
+    SELECT 1 FROM records r WHERE r.id=c.first_record_id AND r.source IN ('article', 'gmail')
 )"""
-EMBEDDABLE = f"{visible_chunk()} AND {NON_ARTICLE_CHUNK}"
+EMBEDDABLE = f"{visible_chunk()} AND {EMBEDDABLE_SOURCE}"
 
 
 def embedding_name(config):

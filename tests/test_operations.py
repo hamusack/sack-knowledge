@@ -156,6 +156,7 @@ def test_backup_restic_commands_exclude_live_files_and_keep_staged_copy(backup_c
     excluded = {commands[0][index + 1] for index, value in enumerate(commands[0]) if value == "--exclude"}
     assert {str(database), *(str(database) + suffix for suffix in ("-shm", "-wal", "-journal")),
             str(root / backup.WORK), ".venv", str(root / "models"), str(old)} <= excluded
+    assert "gmail/**/.sack-knowledge-gmail-*.tmp" in excluded
     assert list(root.glob(backup.STAGE_PREFIX + "*")) == [old]
     assert commands[0][commands[0].index("--tag") + 1] == backup.PENDING_TAG
     assert commands[1][-4:] == ["tag", "--set", backup.TAG, "0123456789abcdef"]

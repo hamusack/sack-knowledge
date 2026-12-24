@@ -125,6 +125,8 @@ NAS上の保存先は`local/config.toml`で指定します。保存するSQLite�
 | Plaud | Plaud CLIで文字起こしを取得する。 | 対象範囲未確定。 |
 | Obsidian | ファイルのハッシュと更新日時で差分を判定する。 | 対象フォルダ未確定。 |
 
+[Local Gmail sync and storage](docs/gmail-sync.md)
+
 GmailとGoogleカレンダーの方法は、Googleの公式ガイド[Synchronize clients with Gmail](https://developers.google.com/workspace/gmail/api/guides/sync)と[Events: list](https://developers.google.com/workspace/calendar/api/v3/reference/events/list)に従います。
 
 ## Discordの既存DB
