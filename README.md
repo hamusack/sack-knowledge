@@ -45,6 +45,42 @@ withdrawn records, but queries cannot return them. A failed scan preserves
 previously indexed notes in folders that remain allowed. If you delete an
 allowlisted folder from disk, remove it from the list and run sync.
 
+## Plaud transcript search
+
+In `local/config.toml`, set `[plaud].recording_ids` to the exact recording IDs
+approved for local import. The default is empty. Use an authorized Plaud CLI
+on `PATH` and store the config, database and backups in owner-only directories.
+
+```sh
+.venv/bin/python -m sack_knowledge sync plaud
+.venv/bin/python -m sack_knowledge search --target body --source plaud 'search term'
+```
+
+This manual sync fetches only transcripts for the listed IDs using the CLI
+0.3.15 output format. Run from the repository root. The CLI writes into a
+fresh private temporary directory under `local/`, removed after each fetch.
+Missing or empty output leaves the previous transcript available locally.
+Local search uses chunks of up to 2,400 characters
+with a hashed recording reference and character offsets. Recording dates
+are unknown, so date filters skip these transcripts. A search phrase spanning
+two chunks may be missed. Each CLI call has a 60-second timeout and an 8 MiB
+limit on imported output. The recording ID is visible to local process monitors
+while the CLI runs. The sync skips discovery and audio. Transcripts stay out of
+external profiles, embeddings and search evaluation.
+
+Optionally map a recording to a Calendar record for the same meeting in
+`[plaud.calendar_records]`. Use the account alias, concrete Calendar ID and
+Calendar source event ID shown in the example config. The Calendar record
+must already be imported and allowed by both the current config and stored
+Calendar permissions. The link uses a shared event without copying Calendar
+metadata into the transcript. Run Plaud sync after editing links or permissions.
+
+Run sync after changing the recording list, including `recording_ids = []`.
+Withdrawal hides the old chunks before any CLI call. Previous content for
+still-allowed IDs survives a failed fetch. An overlapping Plaud sync or a
+change to a mapped Calendar record or permission can cancel the pending import.
+The database retains withdrawn data.
+
 ## 公開する範囲
 
 このリポジトリは公開します。置くものは設計、コード、設定の見本です。次の3つは`local/`に置き、`.gitignore`でGitの管理から外します。

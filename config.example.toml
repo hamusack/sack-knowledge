@@ -69,3 +69,11 @@ count = 2000
 # [obsidian]
 # vault_root = "/path/to/your/vault"
 # folders = ["Selected notes", "Journal/Public notes"]
+
+# Manual local-only transcript sync. Set exact recording IDs in local/config.toml.
+[plaud]
+recording_ids = []
+
+# Optional: link a listed recording to an already authorized same-meeting Calendar record.
+# [plaud.calendar_records]
+# "<recording-id>" = ["<account-alias>", "<calendar-id>", "<calendar-source-event-id>"]

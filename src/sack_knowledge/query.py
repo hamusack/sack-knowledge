@@ -32,7 +32,7 @@ def timestamp(value):
 
 
 VISIBLE = visible_record()
-EVALUATION_SOURCE = "r.source NOT IN ('article', 'gmail', 'obsidian')"
+EVALUATION_SOURCE = "r.source NOT IN ('article', 'gmail', 'obsidian', 'plaud')"
 
 
 def filters(start, end, person, project, source, *, external=False, scoped_name="NULL", include_articles=True):
@@ -44,7 +44,7 @@ def filters(start, end, person, project, source, *, external=False, scoped_name=
         clauses.append("r.created_at >= ?")
         params.append(timestamp(start))
     if end is not None:
-        clauses.append("r.created_at < ?")
+        clauses.append("r.created_at <> '' AND r.created_at < ?")
         params.append(timestamp(end))
     if person is not None:
         name_match = f"l.role='sender' AND {scoped_name}=?" if external else "p.display_name=?"
@@ -208,7 +208,7 @@ def lexical_rows(db, where, params, query, *, word=False, external=False, includ
         if not external:
             local_indexes = ("calendar_fts",)
             if include_articles:
-                local_indexes += ("article_fts", "gmail_fts", "obsidian_fts")
+                local_indexes += ("article_fts", "gmail_fts", "obsidian_fts", "plaud_fts")
             for index in local_indexes:
                 if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", (index,)).fetchone():
                     candidates += f" UNION ALL SELECT rowid, 0.0 FROM {index} WHERE {index} MATCH ?"
@@ -267,7 +267,8 @@ class Query:
 
     def metadata(self, db):
         if self.external and db.execute("""
-            SELECT 1 FROM allow_list WHERE source NOT IN ('gmail', 'obsidian') AND local_storage=1 AND external_ai=0 LIMIT 1
+            SELECT 1 FROM allow_list WHERE source NOT IN ('gmail', 'obsidian', 'plaud')
+              AND local_storage=1 AND external_ai=0 LIMIT 1
         """).fetchone():
             return {"withheld": True}
         return {}
