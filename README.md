@@ -25,6 +25,26 @@ MCPクライアントには、作業ディレクトリをリポジトリのル�
 
 `python3 scripts/install_systemd.py`でユーザー用のタイマーを登録します。同期は15分ごと、バックアップは1日1回の予定時刻から、少しずらして実行します。登録を解除するコマンドは`python3 scripts/uninstall_systemd.py`です。
 
+## Obsidian local search
+
+In your trusted `local/config.toml`, add the `[obsidian]` settings from
+`config.example.toml`. Set the absolute vault path and list only subfolders
+approved for import. Sync recursively reads UTF-8 Markdown in those folders,
+skipping hidden entries and symlinks. Keep the config, database, and backups
+private.
+
+```sh
+.venv/bin/python -m sack_knowledge sync obsidian
+.venv/bin/python -m sack_knowledge search --target body --source obsidian 'search term'
+```
+
+Sync runs on demand. After changing the folder list, run it again to withdraw
+notes from removed folders, including when `folders = []`. Withdrawal takes
+effect even if the remaining folders cannot be scanned. The database retains
+withdrawn records, but queries cannot return them. A failed scan preserves
+previously indexed notes in folders that remain allowed. If you delete an
+allowlisted folder from disk, remove it from the list and run sync.
+
 ## 公開する範囲
 
 このリポジトリは公開します。置くものは設計、コード、設定の見本です。次の3つは`local/`に置き、`.gitignore`でGitの管理から外します。

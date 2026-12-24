@@ -22,7 +22,7 @@ MAX_TOKENS = 8192
 QUERY_PREFIX = "検索クエリ: "
 PASSAGE_PREFIX = "検索文書: "
 EMBEDDABLE_SOURCE = """NOT EXISTS (
-    SELECT 1 FROM records r WHERE r.id=c.first_record_id AND r.source IN ('article', 'gmail')
+    SELECT 1 FROM records r WHERE r.id=c.first_record_id AND r.source IN ('article', 'gmail', 'obsidian')
 )"""
 EMBEDDABLE = f"{visible_chunk()} AND {EMBEDDABLE_SOURCE}"
 

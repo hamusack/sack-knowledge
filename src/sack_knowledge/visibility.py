@@ -36,7 +36,7 @@ def profile(config, name, *, default_external=False):
 
 
 def visible_record(alias="r", *, external=False):
-    local_only = f"{alias}.source NOT IN ('article', 'calendar', 'gmail') AND " if external else ""
+    local_only = f"{alias}.source NOT IN ('article', 'calendar', 'gmail', 'obsidian') AND " if external else ""
     permission = "AND a.external_ai=1" if external else ""
     unrestricted = "" if external else f"{alias}.source NOT IN ('discord', 'calendar', 'gmail') OR "
     return f"""{local_only}{alias}.deleted=0 AND ({unrestricted}EXISTS (
