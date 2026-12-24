@@ -1,8 +1,9 @@
 # Local Gmail sync
 
-Use the Python sync callable with synthetic fixtures and the existing
-project configuration. The callable performs no network or credential
-operations of its own.
+Use the Python sync callable with the existing project configuration.
+The callable performs no network or credential operations of its own.
+See [Google REST readers](google-readers.md) for the HTTPS adapter or use
+a fixture reader for offline runs.
 
 ```python
 from sack_knowledge.config import load_config
@@ -33,7 +34,8 @@ Implement these methods on `fixture_reader`:
 | `get_message(account, message_id, *, format)` | Gmail messages.get response with `format="raw"` and base64url RFC message bytes |
 | `list_history(account, **params)` | Gmail history.list response, honoring `startHistoryId` and any `pageToken` |
 
-Raise `GmailNotFound` for HTTP 404. A history 404 during incremental sync
+Raise `GmailNotFound` for HTTP 404 from history.list or messages.get.
+A history 404 during incremental sync
 triggers a full scan. A message 404 means the message has disappeared.
 Full sync reads the mailbox history ID before listing messages. When the
 listing has multiple pages, it checks the history ID again after the last

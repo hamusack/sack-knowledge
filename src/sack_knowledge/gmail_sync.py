@@ -1,4 +1,4 @@
-"""Local Gmail storage for a caller-provided, read-only synthetic adapter."""
+"""Local Gmail storage for a caller-provided, read-only adapter."""
 
 import os
 import re
