@@ -10,6 +10,7 @@ from time import perf_counter
 from .embedding import LocalEmbedder, vector_key
 from .errors import LocalCommandError
 from .ranking import cosine_rank, fuse, vector_rows
+from .summaries import VISIBLE_SUMMARY, has_summary_inputs
 from .visibility import profile, visible_chunk, visible_record
 
 
@@ -332,6 +333,19 @@ class Query:
                 WHERE item.rank=1 AND {where}
             """
             params.insert(0, literal_like(query))
+            if not self.external and has_summary_inputs(db):
+                selection += f"""
+                    UNION ALL
+                    SELECT 's:' || item.id AS id, r.created_at AS datetime, r.source, r.original_ref,
+                           r.title, {sender}, item.body AS body
+                    FROM ai_extracted_items item JOIN records r ON r.id=(
+                        SELECT r.id FROM summary_inputs i JOIN records r ON r.id=i.record_id
+                        WHERE i.item_id=item.id AND {where}
+                        ORDER BY r.created_at DESC, r.id DESC LIMIT 1
+                    )
+                    WHERE item.body LIKE ? ESCAPE '!' AND {VISIBLE_SUMMARY}
+                """
+                params.extend([*params[1:], params[0]])
             total = db.execute(f"SELECT count(*) FROM ({selection})", params).fetchone()[0]
             rows = db.execute(selection + " ORDER BY datetime DESC, id DESC, body LIMIT 10 OFFSET ?",
                               [*params, position])
@@ -354,11 +368,23 @@ class Query:
         context = {}
         for identifier in ids:
             prefix, _, number = identifier.partition(":")
-            if prefix not in ("r", "c") or not number.isascii() or not number.isdecimal() or len(number) > 19:
-                raise ValueError("Invalid record or chunk ID")
+            if prefix not in ("r", "c", "s") or not number.isascii() or not number.isdecimal() or len(number) > 19:
+                raise ValueError("Invalid record, chunk or summary ID")
             key = int(number)
             if key >= 2**63:
-                raise ValueError("Invalid record or chunk ID")
+                raise ValueError("Invalid record, chunk or summary ID")
+            if prefix == "s":
+                if not self.external and has_summary_inputs(db):
+                    item = db.execute(f"""
+                        SELECT 's:' || item.id AS id, item.target_kind, item.target_id, item.model,
+                               item.generated_at, item.evidence_ids, item.body
+                        FROM ai_extracted_items item WHERE item.id=? AND {VISIBLE_SUMMARY}
+                    """, (key,)).fetchone()
+                    if item is not None:
+                        row = dict(item)
+                        row["evidence_ids"] = [f"r:{record}" for record in json.loads(row["evidence_ids"])]
+                        rows[row["id"]] = row
+                continue
             if prefix == "r":
                 item = db.execute(f"SELECT {RECORD} FROM records r WHERE r.id=? AND {visible}",
                                   (key,)).fetchone()

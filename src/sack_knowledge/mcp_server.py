@@ -33,7 +33,7 @@ def server(config, *, profile_name=None):
 
     @app.tool(annotations=read_only, structured_output=False)
     def get(ids: list[str], neighbors: int = 0) -> str:
-        """Read up to five records or chunks."""
+        """Read up to five records, chunks, or local summaries."""
         return encode(tools.get(ids, neighbors))
 
     @app.tool(annotations=read_only, structured_output=False)
