@@ -11,7 +11,7 @@
 | 出来事 | `events` |
 | 記録と人物 | `record_person_links` |
 | 記録どうしの関係 | `record_relations` |
-| AI抽出情報 | `ai_extracted_items` |
+| AI抽出情報 | `ai_extracted_items`, `summary_inputs` |
 | 修正の記録 | `corrections` |
 | 同期の状態 | `sync_state` |
 | 許可リスト | `allow_list`; sync applies the Discord configuration |
@@ -59,8 +59,9 @@ term and filters. The excerpt and metadata come from that same record. Counts
 use distinct active records within each group. Retrieval accepts
 `r:<id>` and `c:<id>` IDs, and neighbors come from the same channel.
 
-Search defaults to summaries. Use `--target body` for Discord text, since this
-slice generates no summaries. CLI and MCP return the same compact JSON payload
+Search defaults to summaries. Use `--target body` for source text.
+The [local summary API](summaries.md) stores all input IDs in `summary_inputs`
+and the cited subset in `ai_extracted_items`. CLI and MCP return the same compact JSON payload
 and log only tool name, payload character count and elapsed time.
 The search cap must be at least 180 characters to fit a minimal result and
 pagination fields even with the largest SQLite IDs and counts.

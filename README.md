@@ -234,6 +234,8 @@ MCPとCLIの検索・取得・集計は、起動時に`--profile`で外部AIを�
 
 ## AI抽出情報の検査と修正の記録
 
+[Local summary and overview API](docs/summaries.md)
+
 2026年9月の記事[300 AGENTS, ONE GRAPH, AND A LOOP THAT EDITS THE LOOP](https://x.com/Mr_Buzzoni/status/2096128417108287566)から、運用の規則を4つ取り入れます。記事は著者1人の経験談で、測定値を示していません。そのため、費用が小さく、後から外せる規則だけを選びました。
 
 - 要約と概要は決まった形式で受け取ります。項目は対象のID、本文、根拠にした記録のIDです。形式に合わない出力は保存しません。
