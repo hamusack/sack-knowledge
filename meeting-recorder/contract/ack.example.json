@@ -1,0 +1,8 @@
+{
+  "schema": "meeting-recording-ack/v1",
+  "session_id": "018f0000-0000-7000-8000-000000000001",
+  "status": "committed",
+  "received_at": "2030-01-01T10:11:00Z",
+  "files": 1,
+  "sha256_ok": true
+}

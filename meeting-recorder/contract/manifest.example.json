@@ -1,0 +1,51 @@
+{
+  "schema": "meeting-recording/v1",
+  "session_id": "018f0000-0000-7000-8000-000000000001",
+  "device_id": "example-device",
+  "recorder": {
+    "name": "meeting-recorder",
+    "version": "0.1.0",
+    "os": "Example OS"
+  },
+  "started_at": "2030-01-01T10:00:00Z",
+  "ended_at": "2030-01-01T10:10:00Z",
+  "ended_reason": "manual_stop",
+  "trigger": {
+    "mode": "prompt",
+    "service": "unknown",
+    "signals": []
+  },
+  "calendar": {
+    "matched": false
+  },
+  "consent": {
+    "announced": true,
+    "method": "verbal"
+  },
+  "audio_route": {
+    "output": "headphones",
+    "input": "built_in",
+    "bluetooth": false
+  },
+  "tracks": [
+    {
+      "role": "mic",
+      "codec": "flac",
+      "sample_rate": 16000,
+      "channels": 1,
+      "files": [
+        {
+          "name": "mic-000.flac",
+          "start_offset_ms": 0,
+          "duration_ms": 600000,
+          "bytes": 3,
+          "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        }
+      ]
+    }
+  ],
+  "policy": {
+    "external_ai": "inherit",
+    "audio_retention_days": null
+  }
+}

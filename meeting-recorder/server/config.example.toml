@@ -1,0 +1,6 @@
+intake = "/path/to/meeting-data/intake"
+store = "/path/to/meeting-data/store"
+receipts = "/path/to/meeting-data/receipts"
+tombstones = "/path/to/meeting-data/tombstones"
+warn_free_bytes = 53687091200
+stop_free_bytes = 21474836480
