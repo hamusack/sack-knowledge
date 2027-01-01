@@ -1,0 +1,25 @@
+name: Meeting recorder Mac
+
+on:
+  push:
+    paths:
+      - 'meeting-recorder/mac/**'
+      - '.github/workflows/meeting-recorder-mac.yml'
+  pull_request:
+    paths:
+      - 'meeting-recorder/mac/**'
+      - '.github/workflows/meeting-recorder-mac.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  swift:
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: meeting-recorder/mac
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build
+      - run: swift test
